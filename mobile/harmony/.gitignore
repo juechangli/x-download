@@ -1,0 +1,17 @@
+.idea/
+.hvigor/
+.preview/
+**/.cxx/
+**/build/
+**/oh_modules/
+local.properties
+*.p12
+*.p7b
+*.cer
+*.csr
+*.jks
+*.keystore
+*.pem
+*.key
+*.pfx
+signing/

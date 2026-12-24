@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#f4f7fc" />
+    <meta name="author" content="GodLin" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>X 视频下载器</title>
+    <link rel="icon" href="/xvideo/static/icon.svg" />
+    <link rel="stylesheet" href="/xvideo/static/style.css" />
+    <script src="/xvideo/static/fflate.js" defer></script>
+    <script src="/xvideo/static/app.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <form id="gate" class="card" hidden>
+        <img src="/xvideo/static/icon.svg" width="54" alt="" />
+        <div class="brand">
+          <h1>X 视频下载器</h1>
+          <span class="byline">作者 <b>GodLin</b></span>
+        </div>
+        <p>输入访问密码，继续到个人下载空间。</p>
+        <label for="pw">访问密码</label
+        ><input
+          type="password"
+          id="pw"
+          autocomplete="current-password"
+          required
+          maxlength="256"
+          placeholder="请输入密码"
+        /><button class="primary">进入下载器</button>
+        <div id="authError" role="alert"></div>
+      </form>
+      <section id="home" hidden>
+        <header>
+          <img src="/xvideo/static/icon.svg" width="47" alt="" />
+          <div>
+            <div class="brand">
+              <h1>X 视频下载器</h1>
+              <span class="byline">作者 <b>GodLin</b></span>
+            </div>
+            <small id="edition">公开推文 · 自动选择最高画质 MP4</small>
+          </div>
+          <div class="spacer"></div>
+          <button id="history">下载历史</button
+          ><button id="logout" class="plain">退出</button>
+        </header>
+        <section class="card">
+          <div class="row">
+            <label for="links">推文链接</label
+            ><small id="count">每行一个</small>
+            <div class="spacer"></div>
+            <button class="plain" id="paste">粘贴</button
+            ><button class="plain" id="clear">清空</button>
+          </div>
+          <textarea
+            id="links"
+            spellcheck="false"
+            autocapitalize="off"
+            placeholder="粘贴一个或多个 X 链接，每行一个&#10;https://x.com/用户名/status/…"
+          ></textarea>
+          <label class="check" id="one" hidden
+            ><input type="checkbox" id="only" /><span></span
+          ></label>
+          <div class="target">
+            <div class="spacer">
+              <b>保存到</b>
+              <div id="dest">本机 · 浏览器下载目录</div>
+            </div>
+            <button class="plain" id="reuse" hidden>上次目录</button
+            ><button id="choose" hidden>选择文件夹</button
+            ><button id="reset" class="plain" hidden>恢复默认</button>
+          </div>
+          <div class="row opts">
+            <label class="check" id="pack"
+              ><input type="checkbox" id="zip" /><span
+                >多个视频打包为 ZIP</span
+              ></label
+            >
+            <div class="spacer"></div>
+            <small id="mode">优先直连 · 失败自动中转</small>
+          </div>
+          <button class="primary" id="start">开始下载</button>
+        </section>
+        <div class="row" id="statusRow">
+          <span id="status" class="spacer" role="status"
+            >已下载的视频会自动跳过</span
+          ><button class="plain" id="retry" hidden>重试失败项</button>
+        </div>
+        <div id="saves"></div>
+        <div id="queue"></div>
+        <footer>
+          <span id="hint"
+            >视频保存在本机。跨设备共享历史，可在历史中重新下载。</span
+          ><a id="switch" href="/xvideo/harmony/">鸿蒙手机版</a>
+        </footer>
+      </section>
+      <div id="modal" hidden>
+        <div
+          class="card dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-label="下载历史"
+        >
+          <div class="row">
+            <h2 class="spacer">下载历史</h2>
+            <button id="close" class="plain">关闭</button>
+          </div>
+          <div class="row">
+            <input
+              id="search"
+              type="search"
+              placeholder="搜索文件名或推文编号"
+            /><button id="retryAll" hidden>一键重试</button>
+          </div>
+          <p id="summary"></p>
+          <div id="list"></div>
+          <button id="more" hidden>显示更多</button>
+        </div>
+      </div>
+      <div id="toast" role="alert" hidden></div>
+    </main>
+  </body>
+</html>
