@@ -22,9 +22,9 @@ FFmpeg 以流复制方式重新封装，丢弃原始容器和轨道的可选标�
 
 清理不会移除画面和声音内的标记、内容指纹或编码流内部信息（如 x264 参数）。不保证无法溯源。请仅处理有权处理的文件，保留原始凭证并遵守署名及 AI 标注要求。
 
-## 在其他 Mac 配置
+## 配置 macOS 版
 
-普通下载功能可以独立使用。本地工具需要 FFmpeg 和 ffprobe，支持 Homebrew 默认路径。检测模型与 Python 环境安装在当前用户目录，未装入应用包。若已在本机配置好，无需重复安装。下面的命令在包含 watermark_worker.py 的目录运行。安装过程需要联网，请先阅读上游模型许可，预留足够空间。
+普通下载功能可以独立使用。本地工具需要 FFmpeg 和 ffprobe，支持 Homebrew 默认路径。检测模型与 Python 环境安装在当前用户目录，未装入应用包。若已在本机配置好，无需重复安装。在终端中进入安装镜像里的 `Tools` 文件夹或源码仓库根目录，执行以下命令。安装过程需要联网，请先阅读上游模型许可，预留足够空间。
 
 ```sh
 brew install ffmpeg python@3.13
@@ -33,6 +33,22 @@ python3.13 -m venv "$base/env"
 "$base/env/bin/python" -m pip install -r packaging/macos/detection.txt
 "$base/env/bin/python" watermark_worker.py --install "$base"
 ```
+
+## 配置 Windows 版
+
+基础下载功能直接可用。检测或清理视频前，请先安装 FFmpeg，确保新开的 PowerShell 里 `ffmpeg -version` 和 `ffprobe -version` 均可运行。安装后重启下载器。可从 [FFmpeg 官网](https://ffmpeg.org/download.html#build-windows) 选择 Windows 构建。
+
+需要运行检测模型时，请另外安装 64 位 Python 3.13（含 Python 启动器），在 PowerShell 中运行下列命令。若已更改应用安装位置，请相应修改第一行。环境与模型保存在当前用户目录，不会随应用卸载而删除。
+
+```powershell
+$app = Join-Path $env:LOCALAPPDATA 'Programs\X Video Downloader'
+$base = Join-Path $HOME '.local\share\XVideoDownloader\detection'
+py -3.13 -m venv "$base\env"
+& "$base\env\Scripts\python.exe" -m pip install -r "$app\detection.txt"
+& "$base\env\Scripts\python.exe" "$app\_internal\watermark_worker.py" --install "$base"
+```
+
+## 模型下载与校验
 
 脚本从 Meta 和 Hugging Face 获取两个官方检测模型，合计约 251 MiB。首次安装及每次加载都会核对 SHA-256。检测时保留本地 Python 环境和模型文件。第三方模型和依赖各自遵循原许可。
 

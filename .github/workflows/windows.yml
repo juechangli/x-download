@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - '*.py'
+      - '**/*.py'
       - 'packaging/**'
       - '.github/workflows/windows.yml'
 permissions:

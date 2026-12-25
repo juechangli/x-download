@@ -36,7 +36,7 @@ class ToolsTests(unittest.TestCase):
         self.assertTrue(failed)
         self.assertIn("部分未检测", summary)
         self.assertIn("含 X 封装标记", summary)
-        self.assertNotIn("未确认水印", report.read_text())
+        self.assertNotIn("未确认水印", report.read_text(encoding="utf-8"))
 
     def test_local_batch_independent_of_history(self):
         files = [Path("one.mp4"), Path("two.mp4")]
