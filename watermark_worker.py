@@ -73,7 +73,7 @@ def credentials(path):
 
 
 def read_blocks(cmd, size):
-    with subprocess.Popen(cmd, stdout=subprocess.PIPE) as p:
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0) as p:
         try:
             while True:
                 data = p.stdout.read(size)

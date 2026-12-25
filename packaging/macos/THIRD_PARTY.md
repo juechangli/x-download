@@ -1,6 +1,6 @@
-# macOS 发行包中的第三方软件
+# 桌面发行包中的第三方软件
 
-GodLin 的非商业许可仅适用于本项目的原创部分。第三方组件保留各自的许可。随包提供的许可文本位于「许可证」目录。
+GodLin 的非商业许可仅适用于本项目的原创部分。第三方组件保留各自的许可。随包提供的许可文本位于licenses 目录。
 
 ## Qt 和 Python 绑定
 
@@ -13,7 +13,7 @@ GodLin 的非商业许可仅适用于本项目的原创部分。第三方组件�
 - [Qt Image Formats](https://download.qt.io/archive/qt/6.9/6.9.2/submodules/qtimageformats-everywhere-src-6.9.2.tar.xz)
 - [PySide6 和 Shiboken6](https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.9.2-src/pyside-setup-everywhere-src-6.9.2.tar.xz)
 
-在应用副本的 Contents/Frameworks 下可找到动态库。也可以从 v1.0.0 源码创建独立 Python 环境，安装兼容的自编译 Qt 和 Python 绑定替换原依赖，再执行 packaging/macos/build.sh 重新打包和本地签名。
+macOS 动态库位于应用的 Contents/Frameworks，Windows 动态库位于安装目录下的 _internal。可用 v1.1.0 源码创建独立 Python 环境，安装兼容的自编译 Qt 和 Python 绑定替换原依赖，再按 README 从源码构建。
 
 ## 其他依赖
 
