@@ -32,7 +32,6 @@ Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\VIDEO_TOOLS.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\macos\THIRD_PARTY.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
-Source: "..\macos\detection.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{userprograms}\X Video Downloader"; Filename: "{app}\X Video Downloader.exe"

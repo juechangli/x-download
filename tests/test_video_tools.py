@@ -18,6 +18,9 @@ class ToolsTests(unittest.TestCase):
         self.folder = Path(tmp.name)
         self.stop = threading.Event()
         self.events = []
+        mock_setup = patch.object(vt.runtime, "prepare")
+        mock_setup.start()
+        self.addCleanup(mock_setup.stop)
 
     def emit(self, name, data):
         self.events.append((name, data))

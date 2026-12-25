@@ -10,22 +10,17 @@ import sys
 import tempfile
 import uuid
 
-ROOT = (
-    Path.home()
-    / ("Library/Application Support" if sys.platform == "darwin" else ".local/share")
-    / "XVideoDownloader"
-    / "detection"
-)
-PYTHON = ROOT / "env" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+import runtime_setup as runtime
+from runtime_setup import ROOT, Stopped
+
+PYTHON = (runtime.RUNTIME / runtime.PY_REL if runtime.target() else ROOT / "env/bin/python")
 WORKER = Path(__file__).with_name("watermark_worker.py")
 LIMIT = "仅检查指定水印与来源线索。未检出不代表实拍或无水印，无法确认生成模型。"
 
 
-class Stopped(Exception):
-    pass
-
-
 def tool(name):
+    if runtime.target() and runtime.binary(name).is_file():
+        return str(runtime.binary(name))
     found = shutil.which(name)
     if found:
         return found
@@ -162,7 +157,7 @@ def inspect_video(path, folder, stop, full=False):
     result = {}
     missing = []
     if not PYTHON.is_file():
-        missing.append("未安装本地检测环境，请按 README 配置")
+        missing.append("本地检测环境尚未就绪，请点击准备组件后重试")
     else:
         try:
             result = json.loads(execute([str(PYTHON), "-I", str(WORKER), json.dumps(options)], stop))
@@ -282,6 +277,16 @@ def clean_copy(path, folder, stop):
 
 def process_files(paths, folder, stop, emit, scan, clean, full=False):
     problems = scans = copies = 0
+    try:
+        runtime.prepare(stop, emit, execute, models=scan)
+    except Stopped:
+        raise
+    except Exception as exc:
+        emit("problem", f"准备组件失败 · {str(exc)[:180]}")
+        if not clean or not runtime.binary("ffmpeg").exists():
+            return "组件未就绪，请重试。已保存的视频不受影响", True
+        scan = False
+        problems += 1
     for i, path in enumerate(paths, 1):
         for action in (["检测"] if scan else []) + (["清理"] if clean else []):
             if stop.is_set():

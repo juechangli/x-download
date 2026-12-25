@@ -27,9 +27,28 @@ try {
     }
 }
 $clip = Join-Path $env:RUNNER_TEMP 'demo.mp4'
-ffmpeg -v error -f lavfi -i color=size=64x64:duration=1 -metadata:s:v handler_name=X-Qaptuur -c:v mpeg4 -y $clip
+ffmpeg -v error -f lavfi -i color=size=128x96:duration=6 -f lavfi -i anullsrc -t 6 -vf drawbox=x=16:y=16:w=32:h=16:c=white:t=fill -metadata:s:v handler_name=X-Qaptuur -c:a aac -c:v mpeg4 -y $clip
 if ($LASTEXITCODE) { throw 'Fixture failed' }
 $out = Join-Path $env:RUNNER_TEMP 'output'
+$root = Join-Path $HOME '.local\share\XVideoDownloader\detection'
+function Invoke-InstalledTool([string]$arguments) {
+    $job = Start-Process $exe -ArgumentList $arguments -Wait -PassThru
+    if ($job.ExitCode) {
+        Get-ChildItem "$out" -Recurse -Filter '*.txt' -ErrorAction SilentlyContinue | Get-Content -Encoding utf8
+        throw "Application returned $($job.ExitCode) for $arguments"
+    }
+}
+$env:PATH = "$env:SystemRoot\system32;$env:SystemRoot"
+Invoke-InstalledTool "--local `"$clip`" --repair 10,10,44,28 -o `"$out`""
+if (!(Test-Path "$out\*.mp4") -or !(Test-Path "$root\ffmpeg-*\ffprobe.exe") -or (Test-Path "$root\video.jit")) { throw 'Video-only setup or repair failed' }
+Write-Host 'Video tools installed on demand and repaired a test video'
+Invoke-InstalledTool "--local `"$clip`" --scan -o `"$out`""
+if (!(Test-Path "$root\video.jit") -or !(Test-Path "$root\audio.pth") -or !(Test-Path "$root\python-*\.ready")) { throw 'Model setup failed' }
+Write-Host 'Installed and ran both detection models'
+$env:HTTPS_PROXY = 'http://127.0.0.1:1'
+Invoke-InstalledTool '--prepare'
+Remove-Item Env:HTTPS_PROXY
+Write-Host 'Cached setup completed without network'
 $clean = Start-Process $exe -ArgumentList "--local `"$clip`" --clean -o `"$out`"" -Wait -PassThru
 if ($clean.ExitCode -or !(Test-Path "$out\video-*.mp4")) { throw 'Installed app failed MP4 export' }
 $uninstall = Start-Process "$dest\unins000.exe" -ArgumentList $argsSilent -Wait -PassThru

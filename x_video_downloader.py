@@ -6,7 +6,7 @@ python3 x_video_downloader.py 'https://x.com/name/status/123' -o ~/Downloads
 """
 
 __author__ = "GodLin"
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 
 import argparse
@@ -28,6 +28,7 @@ import urllib.parse
 import urllib.request
 
 import video_tools
+import repair
 
 if getattr(sys, "frozen", False):
     # A Finder launch must not depend on the build machine's Homebrew paths.
@@ -439,7 +440,24 @@ def process(db, link, folder, only, stop, emit, retry_keys):
         return 1
 
 
-def run_tasks(link, folder, only, stop, emit, retry_keys=None, *, local=(), scan=False, clean=False, full=False):
+def run_tasks(link, folder, only, stop, emit, retry_keys=None, *, local=(), scan=False, clean=False,
+              full=False, regions=(), setup=False):
+    if setup or regions:
+        try:
+            video_tools.runtime.prepare(stop, emit, video_tools.execute, models=setup)
+            if setup:
+                emit("done", "视频工具和检测组件已就绪")
+            else:
+                emit("status", "正在修复画面并重新编码，请稍候…")
+                output = repair.export(local[0], folder, regions, stop)
+                emit("artifact", (local[0].name, "已修复 "+str(len(regions))+" 处", output))
+                emit("done", "已导出修复副本，原视频未改动")
+            return 0
+        except video_tools.Stopped:
+            emit("error", "任务已取消，原文件未改动")
+        except Exception as exc:
+            emit("error", message(exc)[:220])
+        return 1
     """Preserve download history even when a subsequent check fails."""
     if not local and not (scan or clean):
         return run(link, folder, only, stop, emit, retry_keys)
@@ -472,6 +490,7 @@ def run_tasks(link, folder, only, stop, emit, retry_keys=None, *, local=(), scan
 def gui():
     if importlib.util.find_spec("PySide6") is None:
         sys.exit("图形界面需要 PySide6，请运行 python3 -m pip install PySide6")
+    from repair_dialog import RepairDialog
     from PySide6.QtCore import Qt, QThread, Signal, QSettings, QUrl, QSize
     from PySide6.QtGui import QDesktopServices, QIcon, QPixmap, QPainter, QColor, QPen, QLinearGradient
     from PySide6.QtWidgets import (
@@ -662,6 +681,8 @@ def gui():
             self.local_clean = button("导出清理副本", lambda: self.pick_local(False), "tool")
             actions.addWidget(self.local_scan)
             actions.addWidget(self.local_clean)
+            self.repair_button = button("去画面水印", self.repair_local, "tool")
+            actions.addWidget(self.repair_button)
             options = row(controls, 16)
 
             def toggle(key, title, default=False):
@@ -673,16 +694,18 @@ def gui():
                 options.addWidget(check)
                 return check
 
-            self.auto_scan = toggle("autoScan", "下载后检测水印", video_tools.PYTHON.is_file())
+            self.auto_scan = toggle("autoScan", "下载后检测水印", False)
             self.auto_clean = toggle("autoClean", "下载后另存清理副本")
             self.full_scan = toggle("fullScan", "逐帧检测（慢）")
             self.full_scan.setToolTip("默认最多抽查 24 帧。逐帧模式检查全部帧，长视频可能需较长时间。")
             options.addStretch()
-            tip = label("清理封装标签并随机命名，保留原片。不能消除画面或音轨中的水印。", "muted")
+            support = row(controls)
+            tip = label("首次使用按需下载组件，视频只在本机处理。清理封装不会消除画面水印。", "muted")
             tip.setWordWrap(True)
-            controls.addWidget(tip)
-            if not video_tools.PYTHON.is_file():
-                controls.addWidget(label("未配置模型环境，仅检查文件标签。安装方法见 README。", "muted"))
+            support.addWidget(tip, 1)
+            self.setup_button = button("准备组件", lambda: self.start(setup=True), "text")
+            self.setup_button.setToolTip("现在安装或检查 FFmpeg 和完整检测环境。首次下载数百 MB，建议预留 2 GB。")
+            support.addWidget(self.setup_button)
             layout.addSpacing(12)
             footer = row(layout)
             self.state = label("支持公开推文，默认下载全部视频", "muted")
@@ -897,6 +920,17 @@ def gui():
             self.centralWidget().layout().activate()
             self.resize(self.width(), self.centralWidget().sizeHint().height())
 
+        def repair_local(self):
+            path, _ = QFileDialog.getOpenFileName(
+                self, "选择有权编辑的视频", self.folder.text(),
+                "视频文件 (*.mp4 *.mov *.m4v *.mkv *.webm *.avi *.ts *.flv);;所有文件 (*)"
+            )
+            if path:
+                editor = RepairDialog(self, Path(path))
+                if editor.exec() and editor.canvas.boxes:
+                    self.start(local=[Path(path)], regions=list(editor.canvas.boxes))
+                editor.deleteLater()
+
         def pick_local(self, scan):
             files, _ = QFileDialog.getOpenFileNames(
                 self, "选择视频（可多选）", self.folder.text(),
@@ -905,7 +939,7 @@ def gui():
             if files:
                 self.start(local=[Path(f) for f in files], scan=scan, clean=not scan)
 
-        def start(self, checked=False, *, retry_keys=None, local=(), scan=None, clean=None):
+        def start(self, checked=False, *, retry_keys=None, local=(), scan=None, clean=None, regions=(), setup=False):
             if self.worker:
                 self.worker.stop.set()
                 self.go.setEnabled(False)
@@ -913,11 +947,11 @@ def gui():
                 return
             self.reset_results()
             text = self.link.toPlainText()
-            if not local and retry_keys is None and not text.strip():
+            if not setup and not local and retry_keys is None and not text.strip():
                 self.on_update("error", "请粘贴推文链接，每行一个")
                 self.link.setFocus()
                 return
-            self.on_update("status", "准备处理本地视频…" if local else "正在读取推文…")
+            self.on_update("status", "准备本地组件…" if local or setup else "正在读取推文…")
             self.busy(True)
             self.worker = Worker(
                 text,
@@ -926,7 +960,7 @@ def gui():
                 retry_keys=retry_keys, local=local,
                 scan=self.auto_scan.isChecked() if scan is None else scan,
                 clean=self.auto_clean.isChecked() if clean is None else clean,
-                full=self.full_scan.isChecked(),
+                full=self.full_scan.isChecked(), regions=regions, setup=setup,
             )
             self.worker.update_ui.connect(self.on_update)
             self.worker.finished.connect(self.finished)
@@ -955,7 +989,7 @@ def gui():
                 self.retry_button,
                 self.history_button,
                 self.auto_scan, self.auto_clean, self.full_scan,
-                self.local_scan, self.local_clean,
+                self.local_scan, self.local_clean, self.repair_button, self.setup_button,
             ):
                 w.setEnabled(not yes)
             self.go.setEnabled(True)
@@ -1112,12 +1146,25 @@ def main():
     parser.add_argument("--scan", action="store_true", help="下载后检测水印")
     parser.add_argument("--full", action="store_true", help="逐帧检测，自动启用 --scan")
     parser.add_argument("--clean", action="store_true", help="另存随机命名、已清理封装标签的 MP4 副本")
+    parser.add_argument("--prepare", action="store_true", help="一次准备本地视频工具和模型")
+    parser.add_argument("--repair", action="append", metavar="X,Y,W,H", help="按像素修复固定区域，可重复指定")
     args = parser.parse_args()
+    if args.prepare and (args.link or args.local or args.repair or args.retry_failed or args.scan or args.clean or args.only or args.full):
+        parser.error("--prepare 请单独使用")
+    regions = []
+    if args.repair:
+        if len(args.local or []) != 1 or args.scan or args.clean or args.full:
+            parser.error("--repair 请搭配 --local 的单个文件单独使用")
+        try:
+            regions = [tuple(map(int, box.split(","))) for box in args.repair]
+            repair.filters(regions)
+        except ValueError:
+            parser.error("区域应为 X,Y,W,H，离画面边缘至少 1 像素，宽高至少 4 像素")
     if args.local and (args.link or args.only or args.retry_failed):
         parser.error("--local 不能与推文链接、--only 或 --retry-failed 同用")
     if args.retry_failed and (args.link or args.only):
         parser.error("--retry-failed 请单独使用，可搭配 -o")
-    if not args.local and not args.link and not args.retry_failed:
+    if not args.prepare and not args.local and not args.link and not args.retry_failed:
         return gui()
 
     def log(kind, data):
@@ -1141,7 +1188,7 @@ def main():
     return run_tasks("\n".join(args.link), args.output.expanduser(), args.only, threading.Event(), log, keys,
                      local=[p.expanduser() for p in (args.local or [])],
                      scan=args.scan or args.full or bool(args.local and not args.clean),
-                     clean=args.clean, full=args.full)
+                     clean=args.clean, full=args.full, regions=regions, setup=args.prepare)
 
 
 if __name__ == "__main__":
