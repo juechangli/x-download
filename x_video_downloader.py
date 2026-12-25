@@ -6,7 +6,7 @@ python3 x_video_downloader.py 'https://x.com/name/status/123' -o ~/Downloads
 """
 
 __author__ = "GodLin"
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 
 import argparse
@@ -26,6 +26,8 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
+import video_tools
 
 if getattr(sys, "frozen", False):
     # A Finder launch must not depend on the build machine's Homebrew paths.
@@ -437,6 +439,36 @@ def process(db, link, folder, only, stop, emit, retry_keys):
         return 1
 
 
+def run_tasks(link, folder, only, stop, emit, retry_keys=None, *, local=(), scan=False, clean=False, full=False):
+    """Preserve download history even when a subsequent check fails."""
+    if not local and not (scan or clean):
+        return run(link, folder, only, stop, emit, retry_keys)
+    paths = list(local)
+    summary = []
+    failed = False
+
+    def forward(kind, data):
+        if kind in ("done", "error"):
+            summary.append(data)
+            return
+        if kind == "file":
+            paths.append(data[1])
+        emit(kind, data)
+
+    if not local:
+        failed = bool(run(link, folder, only, stop, forward, retry_keys))
+    try:
+        if paths:
+            result, issues = video_tools.process_files(paths, folder, stop, emit, scan, clean, full)
+            summary.append(result)
+            failed |= issues
+    except video_tools.Stopped:
+        failed = True
+        summary.append("已取消后续处理，保留已完成的文件")
+    emit("error" if failed else "done", " · ".join(summary))
+    return int(failed)
+
+
 def gui():
     if importlib.util.find_spec("PySide6") is None:
         sys.exit("图形界面需要 PySide6，请运行 python3 -m pip install PySide6")
@@ -467,14 +499,14 @@ def gui():
     class Worker(QThread):
         update_ui = Signal(str, object)
 
-        def __init__(self, *args, retry_keys=None):
+        def __init__(self, *args, **options):
             super().__init__()
-            self.retry_keys = retry_keys
+            self.options = options
             self.args = args
             self.stop = threading.Event()
 
         def run(self):
-            run(*self.args, self.stop, self.update_ui.emit, self.retry_keys)
+            run_tasks(*self.args, self.stop, self.update_ui.emit, **self.options)
 
     def symbol(kind, color="#2855cf"):
         pix = QPixmap(128, 128)
@@ -616,7 +648,42 @@ def gui():
             self.go.setIcon(symbol("download", "#ffffff"))
             self.go.setIconSize(QSize(22, 22))
             form.addWidget(self.go)
-            layout.addSpacing(14)
+            layout.addSpacing(12)
+            tools = QFrame()
+            tools.setObjectName("card")
+            layout.addWidget(tools)
+            controls = QVBoxLayout(tools)
+            controls.setContentsMargins(20, 14, 20, 14)
+            controls.setSpacing(10)
+            actions = row(controls)
+            actions.addWidget(label("本地视频工具", "bold"))
+            actions.addStretch()
+            self.local_scan = button("检测本地视频", lambda: self.pick_local(True), "tool")
+            self.local_clean = button("导出清理副本", lambda: self.pick_local(False), "tool")
+            actions.addWidget(self.local_scan)
+            actions.addWidget(self.local_clean)
+            options = row(controls, 16)
+
+            def toggle(key, title, default=False):
+                check = Option(title)
+                check.setMinimumSize(check.fontMetrics().horizontalAdvance(title)+31, 22)
+                check.setCursor(Qt.CursorShape.PointingHandCursor)
+                check.setChecked(self.settings.value(key, default, type=bool))
+                check.toggled.connect(lambda checked: self.settings.setValue(key, checked))
+                options.addWidget(check)
+                return check
+
+            self.auto_scan = toggle("autoScan", "下载后检测水印", video_tools.PYTHON.is_file())
+            self.auto_clean = toggle("autoClean", "下载后另存清理副本")
+            self.full_scan = toggle("fullScan", "逐帧检测（慢）")
+            self.full_scan.setToolTip("默认最多抽查 24 帧。逐帧模式检查全部帧，长视频可能需较长时间。")
+            options.addStretch()
+            tip = label("清理封装标签并随机命名，保留原片。不能消除画面或音轨中的水印。", "muted")
+            tip.setWordWrap(True)
+            controls.addWidget(tip)
+            if not video_tools.PYTHON.is_file():
+                controls.addWidget(label("未配置模型环境，仅检查文件标签。安装方法见 README。", "muted"))
+            layout.addSpacing(12)
             footer = row(layout)
             self.state = label("支持公开推文，默认下载全部视频", "muted")
             self.state.setWordWrap(True)
@@ -830,7 +897,15 @@ def gui():
             self.centralWidget().layout().activate()
             self.resize(self.width(), self.centralWidget().sizeHint().height())
 
-        def start(self, checked=False, *, retry_keys=None):
+        def pick_local(self, scan):
+            files, _ = QFileDialog.getOpenFileNames(
+                self, "选择视频（可多选）", self.folder.text(),
+                "视频文件 (*.mp4 *.mov *.m4v *.mkv *.webm *.avi *.ts *.flv);;所有文件 (*)"
+            )
+            if files:
+                self.start(local=[Path(f) for f in files], scan=scan, clean=not scan)
+
+        def start(self, checked=False, *, retry_keys=None, local=(), scan=None, clean=None):
             if self.worker:
                 self.worker.stop.set()
                 self.go.setEnabled(False)
@@ -838,17 +913,20 @@ def gui():
                 return
             self.reset_results()
             text = self.link.toPlainText()
-            if retry_keys is None and not text.strip():
+            if not local and retry_keys is None and not text.strip():
                 self.on_update("error", "请粘贴推文链接，每行一个")
                 self.link.setFocus()
                 return
-            self.on_update("status", "正在读取推文…")
+            self.on_update("status", "准备处理本地视频…" if local else "正在读取推文…")
             self.busy(True)
             self.worker = Worker(
                 text,
                 Path(self.folder.text()),
                 self.only.isChecked() and retry_keys is None,
-                retry_keys=retry_keys,
+                retry_keys=retry_keys, local=local,
+                scan=self.auto_scan.isChecked() if scan is None else scan,
+                clean=self.auto_clean.isChecked() if clean is None else clean,
+                full=self.full_scan.isChecked(),
             )
             self.worker.update_ui.connect(self.on_update)
             self.worker.finished.connect(self.finished)
@@ -876,19 +954,42 @@ def gui():
                 self.only,
                 self.retry_button,
                 self.history_button,
+                self.auto_scan, self.auto_clean, self.full_scan,
+                self.local_scan, self.local_clean,
             ):
                 w.setEnabled(not yes)
             self.go.setEnabled(True)
             if yes:
                 self.start_text = self.go.text()
-            self.go.setText("取消下载" if yes else self.start_text)
+            self.go.setText("取消任务" if yes else self.start_text)
             self.go.setIcon(QIcon() if yes else symbol("download", "#ffffff"))
 
         def on_update(self, kind, data):
+            if kind == "artifact":
+                name, status, path = data
+                item = QWidget()
+                line = QHBoxLayout(item)
+                line.setContentsMargins(0, 0, 0, 0)
+                caption = QLabel()
+                caption.setTextFormat(Qt.TextFormat.PlainText)
+                caption.setText((name if len(name) <= 17 else name[:15] + "…") + "  ·  " + status)
+                caption.setToolTip(name)
+                caption.setMinimumWidth(0)
+                line.addWidget(caption, 1)
+                action = QPushButton("查看报告" if path.suffix == ".txt" else "打开副本")
+                action.setObjectName("text")
+                action.setToolTip(str(path))
+                action.setCursor(Qt.CursorShape.PointingHandCursor)
+                action.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.absolute()))))
+                line.addWidget(action)
+                self.results.addWidget(item)
+                self.show_results()
+                return
             if kind == "problem":
                 problem = QLabel()
                 problem.setTextFormat(Qt.TextFormat.PlainText)
-                problem.setText(data)
+                problem.setText(data if len(data) <= 60 else data[:58] + "…")
+                problem.setMinimumWidth(0)
                 problem.setToolTip(data)
                 problem.setFixedHeight(28)
                 problem.setStyleSheet("color:#b93429; font-size:13px")
@@ -978,6 +1079,7 @@ def gui():
         QPushButton {background:#edf2ff; border:none; color:#2855cf; border-radius:8px; font-weight:600; padding:0 15px; min-height:40px}
         QPushButton:hover {background:#dfe8ff}
         QPushButton:pressed {background:#d1deff}
+        QPushButton#tool {min-height:32px; font-size:13px; padding:0 12px}
         QPushButton#primary {background:#315ee2; color:white; min-height:45px; font-size:15px}
         QPushButton#primary:hover {background:#244ec9}
         QPushButton#primary:pressed {background:#2044ac}
@@ -1006,10 +1108,16 @@ def main():
     parser.add_argument(
         "--retry-failed", action="store_true", help="重试历史中的失败任务，保存到当前指定目录"
     )
+    parser.add_argument("--local", nargs="+", type=Path, help="直接处理一个或多个本地视频，默认检测")
+    parser.add_argument("--scan", action="store_true", help="下载后检测水印")
+    parser.add_argument("--full", action="store_true", help="逐帧检测，自动启用 --scan")
+    parser.add_argument("--clean", action="store_true", help="另存随机命名、已清理封装标签的 MP4 副本")
     args = parser.parse_args()
+    if args.local and (args.link or args.only or args.retry_failed):
+        parser.error("--local 不能与推文链接、--only 或 --retry-failed 同用")
     if args.retry_failed and (args.link or args.only):
         parser.error("--retry-failed 请单独使用，可搭配 -o")
-    if not args.link and not args.retry_failed:
+    if not args.local and not args.link and not args.retry_failed:
         return gui()
 
     def log(kind, data):
@@ -1017,6 +1125,8 @@ def main():
             print("已保存", data[1], flush=True)
         elif kind == "skipped":
             print("已跳过", data[1])
+        elif kind == "artifact":
+            print(data[0], data[1], data[2], flush=True)
         elif kind == "problem":
             print(data, file=sys.stderr)
         elif kind == "failed":
@@ -1028,7 +1138,10 @@ def main():
     if args.retry_failed:
         with history() as db:
             keys = pending(db)
-    return run("\n".join(args.link), args.output.expanduser(), args.only, threading.Event(), log, keys)
+    return run_tasks("\n".join(args.link), args.output.expanduser(), args.only, threading.Event(), log, keys,
+                     local=[p.expanduser() for p in (args.local or [])],
+                     scan=args.scan or args.full or bool(args.local and not args.clean),
+                     clean=args.clean, full=args.full)
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ iconutil -c icns build/Download.iconset -o build/Download.icns
 python -m PyInstaller --noconfirm --windowed --onedir --noupx \
     --name "$name" --osx-bundle-identifier io.github.juechangli.xdownload \
     --icon "$PWD/build/Download.icns" --specpath build \
-    --collect-data certifi --target-arch arm64 "$PWD/x_video_downloader.py"
+    --add-data "$PWD/watermark_worker.py:." --collect-data certifi --target-arch arm64 "$PWD/x_video_downloader.py"
 plist="$app/Contents/Info.plist"
 plutil -replace CFBundleShortVersionString -string "$version" "$plist"
 plutil -replace CFBundleVersion -string "$version" "$plist"

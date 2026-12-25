@@ -6,6 +6,12 @@
 
 ![桌面版界面，含链接输入框、保存位置和下载历史](docs/desktop.png)
 
+## 新增本地视频工具 · 1.1.0
+
+勾选「下载后检测水印」可以自动检查新下载的视频。也可以点击「检测本地视频」多选本地文件，或使用「导出清理副本」另存一份无 X 封装标记的 MP4。原视频保留。工具无法保证无水印或无法溯源。
+
+[使用说明、离线模型安装和检测边界](VIDEO_TOOLS.md) · 本地工具需要 FFmpeg，模型检测需要单独配置。下方已发布的 1.0.0 不包含新功能。
+
 ## 下载 Mac 版
 
 [下载 v1.0.0 · Apple 芯片 Mac（arm64）](https://github.com/juechangli/x-download/releases/download/v1.0.0/x-download-v1.0.0-macOS-arm64.zip) · [版本说明及 SHA-256](https://github.com/juechangli/x-download/releases/tag/v1.0.0)
