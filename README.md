@@ -4,20 +4,16 @@
 
 一条推文里有四个视频，只想保存第二个？粘贴末尾带 `/video/2` 的链接，勾选「仅下载链接指定的第 2 个视频」。取消勾选就能下载这条推文里的所有可用视频。
 
-## 下载 v1.1.0
+## v1.2.0 测试分支
 
-| 系统 | 安装包 | 安装方式 |
-| --- | --- | --- |
-| Apple 芯片 Mac（arm64） | [下载 macOS 磁盘映像](https://github.com/juechangli/x-download/releases/download/v1.1.0/x-download-v1.1.0-macOS-arm64.dmg) | 打开 DMG，把 X视频下载器.app 拖到 Applications |
-| Windows x64 | [下载 Windows 安装程序](https://github.com/juechangli/x-download/releases/download/v1.1.0/x-download-v1.1.0-Windows-x64-Setup.exe) | 运行 EXE，按向导安装后从开始菜单打开 |
+当前分支用于 Mac 和 Windows 安装测试，尚未发布新版本。需要稳定版可前往 [v1.1.0 正式版](https://github.com/juechangli/x-download/releases/tag/v1.1.0)，稳定版不含下面的自动安装与画面修复功能。
 
-[版本说明](https://github.com/juechangli/x-download/releases/tag/v1.1.0) · [SHA-256 校验值](https://github.com/juechangli/x-download/releases/download/v1.1.0/SHA256SUMS.txt)
+- **Apple 芯片 Mac**　打开测试 DMG，将应用拖入 Applications。应用使用本地临时签名，未经 Apple Developer ID 签名和公证。
+- **Windows x64**　运行测试安装程序，按向导安装。安装程序未签名。请核对提供的 SHA-256 校验值。
+- **首次使用**　基础下载直接可用。首次使用本地工具时，程序会按需下载并校验 FFmpeg、独立运行环境和水印模型。也可以点击「准备组件」提前完成安装。请保持联网并预留 2 GB 可用空间。无需手动安装 Python 或修改 PATH。
+- **去画面水印**　选择有权编辑的本地视频，框选固定角标或文字，拖动进度条检查其他时间点。点击「预览修复」对比，再导出副本。支持最多 6 处，不跟踪移动水印，也不会还原被遮挡的真实细节。
 
-安装包内置基础下载所需的 Python 环境。Mac 应用使用本地临时签名，未经 Apple Developer ID 签名和公证。Windows 安装包未签名。系统可能提示风险或阻止启动。Intel Mac 或无法使用安装包的用户可[从源码运行](#从源码运行)。
-
-**使用本地视频工具前**，请安装 FFmpeg 和 ffprobe。完整水印筛查还需要单独配置检测环境和模型。详见 [Mac 配置](VIDEO_TOOLS.md#配置-macos-版) 和 [Windows 配置](VIDEO_TOOLS.md#配置-windows-版)。
-
-![v1.1.0 桌面界面，含推文链接、保存位置、下载后检测和本地视频工具](docs/desktop.png)
+![测试版桌面界面，含本地工具和组件准备入口](docs/desktop.png)
 
 ## 使用方法
 
@@ -25,7 +21,7 @@
 2. 选择保存目录，点击「开始下载」。程序优先选择像素数最高的可用 MP4，分辨率相同时优先选高码率。
 3. 在「下载历史」中查看记录，或一键重试失败项。再次下载时，程序会跳过本地仍然有效的视频文件。
 
-### v1.1.0 新增本地视频工具
+### 下载与本地视频工具
 
 | 想做什么 | 如何操作 |
 | --- | --- |
@@ -34,7 +30,7 @@
 | 更细致地检查画面 | 默认最多抽查 24 帧，勾选「逐帧检测」检查全部可解码画面，耗时较长 |
 | 清理封装标签 | 点击「导出清理副本」，或勾选「下载后另存清理副本」。副本使用随机文件名，保留原片 |
 
-检测报告保存在输出目录下的 `检测报告` 文件夹，包含原始文件名。配置完整后，工具在本机检查 C2PA 凭证、VideoSeal 画面信号和 AudioSeal 音轨信号。缺少依赖时会提示未完成的项目。筛查结果无法确认生成模型，未检出也不能证明视频为实拍。
+检测报告保存在输出目录下的 `检测报告` 文件夹，包含原始文件名。组件准备好后，工具在本机检查 C2PA 凭证、VideoSeal 画面信号和 AudioSeal 音轨信号。缺少依赖时会提示未完成的项目。筛查结果无法确认生成模型，未检出也不能证明视频为实拍。
 
 清理功能通过重新封装去掉 X-Qaptuur 等标签，并校验音视频流是否一致。清理可能丢弃内嵌来源凭证，仍会保留画面和音频中的水印、内容指纹及编码流内部信息。请保留原始文件，遵守署名和 AI 标注要求。[详细说明与限制](VIDEO_TOOLS.md)
 
@@ -65,6 +61,10 @@ python3 x_video_downloader.py --retry-failed -o ~/Downloads
 
 # 逐帧检测本地文件并另存清理副本
 python3 x_video_downloader.py --local clip.mp4 --full --clean -o ~/Downloads
+
+# 预装全部组件，或按像素给出固定区域的左上角和宽高
+python3 x_video_downloader.py --prepare
+python3 x_video_downloader.py --local clip.mp4 --repair 40,30,128,44 -o ~/Downloads
 ```
 
 ## 隐私与使用范围

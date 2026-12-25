@@ -12,7 +12,7 @@
 
 ## 检测范围
 
-每次检查都会读取封装标签和 AIGC 声明线索。模型环境配置完成后，使用 c2pa-python 离线读取内嵌 C2PA 凭证、Meta VideoSeal 检查画面、AudioSeal 检查音轨。检测时不会上传文件或自动下载模型。缺失模型、解码失败或样本过少会明确提示。C2PA 凭证本身不能证明视频由 AI 生成。
+每次检查都会读取封装标签和 AIGC 声明线索。模型环境配置完成后，使用 c2pa-python 离线读取内嵌 C2PA 凭证、Meta VideoSeal 检查画面、AudioSeal 检查音轨。第一次检测会自动下载缺少的组件，检测过程不会上传视频。缺失模型、解码失败或样本过少会明确提示。C2PA 凭证本身不能证明视频由 AI 生成。
 
 [VideoSeal](https://github.com/facebookresearch/videoseal/blob/main/docs/torchscript.md) 输出 256 位预测，当前模型没有可直接使用的水印存在概率。此工具只作筛查，至少取 5 帧，平均两两位一致率达到 90% 且输出绝对值均值达到 3 才提示复核。[AudioSeal](https://github.com/facebookresearch/audioseal) 使用 16 位检测模型，音频按 8 秒分块，任一声道的完整 1 秒窗口平均响应达到 0.90 时提示复核。短片、静止画面、重编码、分块边界均可能造成误判。上述阈值是经验值，不能当作 AI 生成概率。私有方案如 SynthID 不在检测范围内，无法据结果认定生成模型或作者。
 
@@ -22,41 +22,33 @@ FFmpeg 以流复制方式重新封装，丢弃原始容器和轨道的可选标�
 
 清理不会移除画面和声音内的标记、内容指纹或编码流内部信息（如 x264 参数）。不保证无法溯源。请仅处理有权处理的文件，保留原始凭证并遵守署名及 AI 标注要求。
 
-## 配置 macOS 版
+## 去画面水印
 
-普通下载功能可以独立使用。本地工具需要 FFmpeg 和 ffprobe，支持 Homebrew 默认路径。检测模型与 Python 环境安装在当前用户目录，未装入应用包。若已在本机配置好，无需重复安装。在终端中进入安装镜像里的 `Tools` 文件夹或源码仓库根目录，执行以下命令。安装过程需要联网，请先阅读上游模型许可，预留足够空间。
+1. 在主窗口选好保存位置，点击「去画面水印」，选择自己有权修改的本地视频。
+2. 在画面内拖出矩形，尽量贴近固定水印，向周围留一点干净背景。可以框选最多 6 个区域，点「撤销框选」撤回最后一处。
+3. 拖动进度条，检查水印位置在全片是否一致。点击「预览修复」查看当前帧效果，再点「返回框选」调整。
+4. 点击「导出修复副本」。新视频保存在主窗口的输出目录，文件名含「修复」。导出不修改原文件。
 
-```sh
-brew install ffmpeg python@3.13
-base="$HOME/Library/Application Support/XVideoDownloader/detection"
-python3.13 -m venv "$base/env"
-"$base/env/bin/python" -m pip install -r packaging/macos/detection.txt
-"$base/env/bin/python" watermark_worker.py --install "$base"
-```
+程序使用 [FFmpeg delogo](https://ffmpeg.org/ffmpeg-filters.html#delogo) 对整个视频的固定区域做插值填补。图案复杂、靠近边缘或水印移动时，可能留有模糊或拖影。请先查看预览。此功能不移除数字盲水印。视频重新编码为 H.264，复制兼容的音轨，必要时转换为 AAC。输出只保留主视频和音频，请保留含字幕、附件或其他轨道的原件。
 
-## 配置 Windows 版
+## 首次使用和缓存
 
-基础下载功能直接可用。检测或清理视频前，请先安装 FFmpeg，确保新开的 PowerShell 里 `ffmpeg -version` 和 `ffprobe -version` 均可运行。安装后重启下载器。可从 [FFmpeg 官网](https://ffmpeg.org/download.html#build-windows) 选择 Windows 构建。
+Apple 芯片 Mac 和 Windows x64 的测试安装包无需用户配置命令行环境。普通下载不触发大文件下载。第一次清理或修复只下载 FFmpeg 和 ffprobe。第一次检测会再下载独立 Python、检测依赖及模型，也可以提前点「准备组件」。应用启动时不会自动安装所有依赖。
 
-需要运行检测模型时，请另外安装 64 位 Python 3.13（含 Python 启动器），在 PowerShell 中运行下列命令。若已更改应用安装位置，请相应修改第一行。环境与模型保存在当前用户目录，不会随应用卸载而删除。
+请预留至少 2 GB 可用空间以及视频导出所需空间。首次准备需要下载数百 MB，取决于平台和已有组件。安装包通过 HTTPS 从 [Jellyfin FFmpeg](https://github.com/jellyfin/jellyfin-ffmpeg/releases/tag/v8.1.3-2)、[Python 独立构建](https://github.com/astral-sh/python-build-standalone/releases/tag/20261215)、[PyPI](https://pypi.org/)、[Meta VideoSeal](https://github.com/facebookresearch/videoseal) 和 [AudioSeal](https://huggingface.co/facebook/audioseal) 获取组件。第三方软件和模型各自适用其原许可。归档、依赖包和模型均核对 SHA-256。安装只写入当前用户的应用数据目录，不修改系统 Python 或 PATH。视频仅在本地处理。
 
-```powershell
-$app = Join-Path $env:LOCALAPPDATA 'Programs\X Video Downloader'
-$base = Join-Path $HOME '.local\share\XVideoDownloader\detection'
-py -3.13 -m venv "$base\env"
-& "$base\env\Scripts\python.exe" -m pip install -r "$app\detection.txt"
-& "$base\env\Scripts\python.exe" "$app\_internal\watermark_worker.py" --install "$base"
-```
+- Mac 缓存位于 `~/Library/Application Support/XVideoDownloader/detection`。
+- Windows 缓存位于 `%USERPROFILE%\.local\share\XVideoDownloader\detection`。
 
-## 模型下载与校验
-
-脚本从 Meta 和 Hugging Face 获取两个官方检测模型，合计约 251 MiB。首次安装及每次加载都会核对 SHA-256。检测时保留本地 Python 环境和模型文件。第三方模型和依赖各自遵循原许可。
+安装中可取消。网络中断或磁盘空间不足时，已保存视频和已完成组件会保留。网络或空间恢复后点击「准备组件」重试。已验证的模型可复用，检测环境准备好后可以离线使用。若要彻底重新安装，退出应用后将上述 detection 文件夹改名备份再重试。旧版手动环境也可能保存在其中，请不要删除下载历史文件。
 
 ## 命令行
 
 以下命令从源码目录运行。下载模式按需添加 `--scan` 和 `--clean`，`--full` 会启用逐帧检测。仅用 `--local` 时默认快速检测，`--local` 搭配 `--clean` 仅导出清理副本。
 
 ```sh
+python3 x_video_downloader.py --prepare
+python3 x_video_downloader.py --local clip.mp4 --repair 50,30,100,32 --repair 240,60,90,48 -o ~/Downloads
 python3 x_video_downloader.py --local clip.mp4 other.mov -o ~/Downloads
 python3 x_video_downloader.py --local clip.mp4 --full --clean -o ~/Downloads
 python3 x_video_downloader.py 'https://x.com/example/status/123' --scan --clean
